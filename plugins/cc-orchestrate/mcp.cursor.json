@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "cc-orchestrate": {
+      "command": "${CURSOR_PLUGIN_ROOT}/bin/cco",
+      "args": [
+        "mcp-stdio"
+      ]
+    }
+  }
+}

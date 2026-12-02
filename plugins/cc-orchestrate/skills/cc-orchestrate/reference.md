@@ -18,6 +18,13 @@ output). The `list` commands take `--status <active|exited|killed>` to filter.
 
 Precedence when none is pinned: **herd, superset, cmux, zellij, tmux** (first installed wins).
 
+### drivers — inspect and pin the agent runtime
+
+| Command | Args | Description |
+|---|---|---|
+| `cco drivers list` | none | List drivers (`DRIVER`, `KIND`, `AVAILABLE`, `DEFAULT`). `*` marks the effective default (`claude` when unset). |
+| `cco drivers select <driver>` | exactly 1 | Persist the default driver (`claude`, `cursor-agent`, or `cursor-cloud`). Must be available. |
+
 ### config — read and write persisted config
 
 | Command | Args | Description |
@@ -61,7 +68,7 @@ Precedence when none is pinned: **herd, superset, cmux, zellij, tmux** (first in
 
 | Command | Args | Flags | Description |
 |---|---|---|---|
-| `cco agent spawn` | none | `--repo <r>` \| `--workstream <w>` \| `--sprint <s>`, `--name <n>`, `--cwd <dir>` (default: the workstream worktree), `--prompt <p>` | Spawn a child agent into a sprint. With only `--repo`, lands in its primary workstream's default sprint. Prints `agent`, `backend`, `terminal`. |
+| `cco agent spawn` | none | `--repo <r>` \| `--workstream <w>` \| `--sprint <s>`, `--name <n>`, `--cwd <dir>` (default: the workstream worktree), `--prompt <p>`, `--driver <claude\|cursor-agent\|cursor-cloud>`, `--model <id>`, `--repo-url <url>`, `--ref <ref>`, `--auto-create-pr` | Spawn a child agent into a sprint. Local drivers (`claude`, `cursor-agent`) launch in the workstream's backend; `cursor-cloud` creates a remote Cloud Agent via API v1. |
 | `cco agent list` | none | `--repo <r>`, `--status <s>` | List agents (`ID`, `NAME`, `SPRINT`, `BACKEND`, `STATE`, `STATUS`, `TOKENS`, `RESTARTS`, `ACTIVITY`). |
 | `cco agent show <id>` | exactly 1 | — | One agent's derived status (alias: `status`). |
 | `cco agent send-message <id> <text>` | exactly 2 | — | Send an instruction to a running agent over the event plane. Prints `seq`. |
@@ -74,7 +81,7 @@ Precedence when none is pinned: **herd, superset, cmux, zellij, tmux** (first in
 
 | Command | Args | Flags | Description |
 |---|---|---|---|
-| `cco fleet status` | none | `--watch` (live repaint on fleet events) | Summary head + a joined agent table across every repo/workstream/sprint. |
+| `cco fleet status` | none | `--watch` (live repaint on fleet events), `--canvas` (pre-joined JSON snapshot for Cursor Canvas) | Summary head + a joined agent table across every repo/workstream/sprint, or a Canvas-ready JSON snapshot under `--canvas`. |
 | `cco fleet watch` | none | — | Stream fleet lifecycle frames, one formatted line each; `--json` for the raw NDJSON frames. |
 
 ### serialize / restore — snapshot and rehydrate the fleet
@@ -84,10 +91,14 @@ Precedence when none is pinned: **herd, superset, cmux, zellij, tmux** (first in
 | `cco serialize` | none | `--out <path>` (default: the serialize dir) | Snapshot every active agent into a restorable bundle. Prints `path`, `count`. |
 | `cco restore <bundle>` | exactly 1 | — | Restore agents from a bundle (re-inserts missing rows, resumes sessions). Prints `count`. |
 
-### mcp — parent-facing control server
+### mcp / mcp-stdio — parent-facing control servers
 
-`cco mcp` runs the MCP control server over stdio (no args). Register it in a parent
-session's `.mcp.json` to drive the fleet from another agent. See *MCP tools* below.
+- `cco mcp` runs the Claude Code MCP control server over stdio (no args).
+- `cco mcp-stdio` runs the standard Cursor-compatible JSON-RPC 2.0 MCP server over
+  stdio without Claude-specific channel capabilities (no args). Used by
+  `plugins/cc-orchestrate/mcp.cursor.json`.
+
+See *MCP tools* below.
 
 ### setup-channels — approve channel delivery (hidden)
 
@@ -115,15 +126,16 @@ Claude session.
 
 ## MCP tools
 
-`cco mcp` exposes one tool per op, mirroring the CLI:
+`cco mcp` and `cco mcp-stdio` expose one tool per op, mirroring the CLI:
 
 - **backends**: `backends_list`, `backend_select`
+- **drivers**: `drivers_list`, `driver_select`
 - **config**: `config_get`, `config_set`
 - **repo**: `repo_create`, `repo_list`, `repo_activate`, `repo_kill`
 - **workstream**: `workstream_create`, `workstream_list`, `workstream_activate`, `workstream_kill`
 - **sprint**: `sprint_create`, `sprint_list`, `sprint_activate`, `sprint_kill`
-- **agent**: `agent_spawn`, `agent_list`, `agent_show`, `agent_send_message`, `agent_kill`, `agent_respawn`, `agent_capture`
-- **fleet**: `fleet_status`, `fleet_serialize`, `fleet_restore`
+- **agent**: `agent_spawn`, `agent_list`, `agent_show`, `agent_send_message`, `agent_kill`, `agent_respawn`, `agent_adopt`, `agent_capture`, `adopt_list`
+- **fleet**: `fleet_status`, `fleet_canvas`
 
 The MCP surface is request/response only — `agent_list`, `agent_show`, and
 `fleet_status` return point-in-time snapshots. For live status, run `cco agent

@@ -13,6 +13,7 @@ import (
 	"github.com/yasyf/cc-interact/daemon"
 
 	"github.com/yasyf/cc-orchestrate/backend"
+	"github.com/yasyf/cc-orchestrate/driver"
 )
 
 // runMCP serves the parent-facing MCP control server over in/out until in reaches
@@ -125,6 +126,24 @@ func mcpTools() []channel.Tool {
 			InputSchema: objectSchema(map[string]any{"backend": stringProp("backend name, e.g. herd, superset, cmux, zellij, tmux")}, "backend"),
 			Handler:     mcpBackendSelect,
 		},
+		{
+			Name:        "drivers_list",
+			Description: "List the agent runtime drivers (claude, cursor-agent, cursor-cloud), their kind, availability, and the default. Needs no running daemon.",
+			InputSchema: objectSchema(map[string]any{}),
+			Handler: func(context.Context, json.RawMessage, func(string)) (string, bool) {
+				table, err := driversTable()
+				if err != nil {
+					return err.Error(), true
+				}
+				return table, false
+			},
+		},
+		{
+			Name:        "driver_select",
+			Description: "Persist the default agent runtime driver for new agent spawns.",
+			InputSchema: objectSchema(map[string]any{"driver": stringProp("driver name: claude, cursor-agent, or cursor-cloud")}, "driver"),
+			Handler:     mcpDriverSelect,
+		},
 	}
 	for _, m := range methods {
 		if m.exposes.has(exposeMCP) {
@@ -147,5 +166,19 @@ func mcpBackendSelect(ctx context.Context, args json.RawMessage, _ func(string))
 		return fmt.Sprintf("%s; run the backends_list tool", err.Error()), true
 	}
 	body, _ := json.Marshal(map[string]string{"key": "backend", "value": b.Backend})
+	return mcpDispatch(ctx, mConfigSet.op(), body)
+}
+
+func mcpDriverSelect(ctx context.Context, args json.RawMessage, _ func(string)) (string, bool) {
+	var req struct {
+		Driver string `json:"driver"`
+	}
+	if err := json.Unmarshal(args, &req); err != nil {
+		return "bad driver_select arguments: " + err.Error(), true
+	}
+	if err := driver.Validate(driver.Name(req.Driver)); err != nil {
+		return fmt.Sprintf("%s; run the drivers_list tool", err.Error()), true
+	}
+	body, _ := json.Marshal(map[string]string{"key": configDriver, "value": req.Driver})
 	return mcpDispatch(ctx, mConfigSet.op(), body)
 }

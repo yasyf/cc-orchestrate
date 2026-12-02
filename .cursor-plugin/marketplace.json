@@ -1,0 +1,17 @@
+{
+  "name": "cc-orchestrate",
+  "owner": {
+    "name": "yasyf",
+    "email": "yasyf@yasyf.com"
+  },
+  "metadata": {
+    "description": "Plugins for driving cc-orchestrate agent fleets from Cursor (local and Cloud Agents)."
+  },
+  "plugins": [
+    {
+      "name": "cc-orchestrate",
+      "source": "./plugins/cc-orchestrate",
+      "description": "Drive cc-orchestrate (the cco CLI): spawn, watch, steer, and visualize fleets of Claude Code, cursor-agent, and Cursor Cloud agents across pluggable backends."
+    }
+  ]
+}

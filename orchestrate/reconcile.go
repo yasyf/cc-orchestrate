@@ -79,7 +79,7 @@ func reconcileAgents(ctx context.Context, db *sql.DB, appendFn daemon.AppendFunc
 			return err
 		}
 		for _, ag := range agents {
-			if ag.Status != StatusActive || containsAgentHandle(live, ag.TerminalHandle) {
+			if ag.Status != StatusActive || isRemoteAgentRow(ag) || containsAgentHandle(live, ag.TerminalHandle) {
 				continue
 			}
 			if err := reconcileVanished(ctx, db, appendFn, ag); err != nil {

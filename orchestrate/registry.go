@@ -208,6 +208,7 @@ var (
 	mConfigUnset = procedure("cco.config.unset", "Delete one persisted config key.", rpc, handleConfigUnset)
 
 	mFleetStatus = query("cco.fleet.status", "The atomic fleet bootstrap: the fleet subject and its resume seq, the HTTP port, and every repo, registry, workstream, sprint, and agent view.", full, handleFleetStatus)
+	mFleetCanvas = query("cco.fleet.canvas", "A self-contained, pre-joined fleet snapshot with summary aggregates and Cursor openAgent IDs for rendering a Cursor Canvas.", full, handleFleetCanvas)
 
 	methods = []method{
 		mRepoCreate, mRepoList, mRepoShow, mRepoActivate, mRepoKill, mRegistryList,
@@ -215,6 +216,6 @@ var (
 		mSprintCreate, mSprintList, mSprintShow, mSprintActivate, mSprintKill,
 		mAgentSpawn, mAgentList, mAgentShow, mAgentSendMessage, mAgentKill, mAgentRespawn, mAgentAdopt, mAgentCapture, mAgentReport, mAdoptList, mAgentChildExited,
 		mConfigGet, mConfigSet, mConfigList, mConfigUnset,
-		mFleetStatus,
+		mFleetStatus, mFleetCanvas,
 	}
 )

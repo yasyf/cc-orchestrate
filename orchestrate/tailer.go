@@ -78,8 +78,12 @@ func findTranscript(sessionID string) (string, bool, error) {
 // onStatus carries a live flag: false while replaying history, true once the first
 // read has caught up, so a consumer can tell a genuinely-new status from a replayed
 // one.
-func runTailer(ctx context.Context, sessionID, _ string, interval time.Duration, onStatus func(Status, bool) error) error {
-	path, ok, err := waitForTranscript(ctx, sessionID, interval)
+func runTailer(ctx context.Context, sessionID, scope string, interval time.Duration, onStatus func(Status, bool) error) error {
+	return runTailerWithFinder(ctx, sessionID, scope, interval, findTranscript, onStatus)
+}
+
+func runTailerWithFinder(ctx context.Context, sessionID, _ string, interval time.Duration, finder func(string) (string, bool, error), onStatus func(Status, bool) error) error {
+	path, ok, err := waitForTranscriptWithFinder(ctx, sessionID, interval, finder)
 	if err != nil {
 		return err
 	}
@@ -126,7 +130,11 @@ func runTailer(ctx context.Context, sessionID, _ string, interval time.Duration,
 
 // waitForTranscript polls findTranscript until it resolves or ctx is cancelled.
 func waitForTranscript(ctx context.Context, sessionID string, interval time.Duration) (string, bool, error) {
-	if p, ok, err := findTranscript(sessionID); err != nil || ok {
+	return waitForTranscriptWithFinder(ctx, sessionID, interval, findTranscript)
+}
+
+func waitForTranscriptWithFinder(ctx context.Context, sessionID string, interval time.Duration, finder func(string) (string, bool, error)) (string, bool, error) {
+	if p, ok, err := finder(sessionID); err != nil || ok {
 		return p, ok, err
 	}
 	ticker := time.NewTicker(interval)
@@ -136,7 +144,7 @@ func waitForTranscript(ctx context.Context, sessionID string, interval time.Dura
 		case <-ctx.Done():
 			return "", false, nil
 		case <-ticker.C:
-			if p, ok, err := findTranscript(sessionID); err != nil || ok {
+			if p, ok, err := finder(sessionID); err != nil || ok {
 				return p, ok, err
 			}
 		}

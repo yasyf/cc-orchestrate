@@ -21,6 +21,7 @@ import (
 
 	"github.com/yasyf/cc-orchestrate/backend"
 	"github.com/yasyf/cc-orchestrate/ccnotes"
+	"github.com/yasyf/cc-orchestrate/driver"
 	"github.com/yasyf/cc-orchestrate/worktree"
 )
 
@@ -69,6 +70,9 @@ type agentView struct {
 	Name           string `json:"name"`
 	SprintID       string `json:"sprint_id"`
 	Backend        string `json:"backend"`
+	Driver         string `json:"driver,omitempty"`
+	RemoteID       string `json:"remote_id,omitempty"`
+	RemoteURL      string `json:"remote_url,omitempty"`
 	TerminalHandle string `json:"terminal_handle"`
 	Status         string `json:"status"`
 	State          string `json:"state"`
@@ -92,6 +96,16 @@ func newAgentView(a agentRow) agentView {
 		UpdatedAt: a.UpdatedAt, CreatedAt: a.CreatedAt, SessionID: a.SessionID, SubjectID: a.SubjectID, Scope: a.Scope,
 		CCNotesTask: a.CCNotesTask, RestartCount: a.RestartCount, LastRestartAt: a.LastRestartAt,
 	}
+}
+
+func newAgentViewWithMeta(a agentRow, meta agentDriverMeta) agentView {
+	v := newAgentView(a)
+	if meta.Driver != "" {
+		v.Driver = string(meta.Driver)
+	}
+	v.RemoteID = meta.RemoteID
+	v.RemoteURL = meta.RemoteURL
+	return v
 }
 
 // statusPayload is the EventStatus event body the transcript tailer appends. Type
@@ -226,7 +240,11 @@ func handleStatus(hc daemon.HandlerCtx, req agentShowRequest) (agentView, error)
 	if err != nil {
 		return agentView{}, err
 	}
-	return newAgentView(ag), nil
+	meta, err := getAgentMeta(hc.Ctx, hc.DB, ag.ID)
+	if err != nil {
+		return agentView{}, err
+	}
+	return newAgentViewWithMeta(ag, meta), nil
 }
 
 // agentListRequest lists agents, optionally filtered by repo and lifecycle status.
@@ -255,9 +273,13 @@ func handleList(hc daemon.HandlerCtx, req agentListRequest) ([]agentView, error)
 	if err != nil {
 		return nil, err
 	}
+	metas, err := listAgentMeta(hc.Ctx, hc.DB)
+	if err != nil {
+		return nil, err
+	}
 	views := make([]agentView, len(agents))
 	for i, a := range agents {
-		views[i] = newAgentView(a)
+		views[i] = newAgentViewWithMeta(a, metas[a.ID])
 	}
 	return views, nil
 }
@@ -268,11 +290,13 @@ type agentSendMessageRequest struct {
 }
 
 type agentSendMessageResult struct {
-	Seq int64 `json:"seq"`
+	Seq      int64  `json:"seq"`
+	Delivery string `json:"delivery,omitempty"`
 }
 
 // handleSendMessage answers cco.agent.sendMessage by appending the text to the
-// event log; the child receives it through its channel or watch.
+// event log; local children receive it through their channel or watch, while
+// remote drivers (such as cursor-cloud) also deliver it via the remote steer API.
 func handleSendMessage(hc daemon.HandlerCtx, req agentSendMessageRequest) (agentSendMessageResult, error) {
 	ag, err := getAgent(hc.Ctx, hc.DB, req.AgentID)
 	if err != nil {
@@ -288,7 +312,22 @@ func handleSendMessage(hc daemon.HandlerCtx, req agentSendMessageRequest) (agent
 		return agentSendMessageResult{}, fmt.Errorf("appending agent message: %w", err)
 	}
 	fleetLog.emit(hc.Ctx, messageFrame(ag.ID))
-	return agentSendMessageResult{Seq: seq}, nil
+
+	meta, err := getAgentMeta(hc.Ctx, hc.DB, ag.ID)
+	if err != nil {
+		return agentSendMessageResult{}, err
+	}
+	var delivery string
+	if d, ok := driver.Get(meta.effectiveDriver()); ok {
+		if remote, isRemote := d.(driver.RemoteDriver); isRemote && meta.RemoteID != "" {
+			res, err := remote.SendMessage(hc.Ctx, meta.RemoteID, req.Text)
+			if err != nil {
+				return agentSendMessageResult{}, fmt.Errorf("deliver message to remote agent %s: %w", ag.ID, err)
+			}
+			delivery = res.Delivery
+		}
+	}
+	return agentSendMessageResult{Seq: seq, Delivery: delivery}, nil
 }
 
 type reportRequest struct {
@@ -864,6 +903,31 @@ func handleAgentCapture(hc daemon.HandlerCtx, req agentCaptureRequest) (agentCap
 	if ag.Status != StatusActive {
 		return agentCaptureResult{}, opErr(codeConflict, fmt.Errorf("agent %s is %s, not active", ag.ID, ag.Status))
 	}
+	meta, err := getAgentMeta(hc.Ctx, hc.DB, ag.ID)
+	if err != nil {
+		return agentCaptureResult{}, err
+	}
+	if d, ok := driver.Get(meta.effectiveDriver()); ok {
+		if remote, isRemote := d.(driver.RemoteDriver); isRemote && meta.RemoteID != "" {
+			st, err := remote.Status(hc.Ctx, meta.RemoteID)
+			if err != nil {
+				return agentCaptureResult{}, err
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "remote_id: %s\nstatus: %s", st.RemoteID, st.AgentStatus)
+			if st.RunStatus != "" {
+				fmt.Fprintf(&b, " (%s)", st.RunStatus)
+			}
+			b.WriteByte('\n')
+			if st.URL != "" {
+				fmt.Fprintf(&b, "url: %s\n", st.URL)
+			}
+			if st.Summary != "" {
+				fmt.Fprintf(&b, "summary: %s\n", st.Summary)
+			}
+			return agentCaptureResult{ID: ag.ID, Content: b.String(), CapturedAt: nowStamp()}, nil
+		}
+	}
 	text, err := captureScreenText(hc.Ctx, hc.DB, ag)
 	if err != nil {
 		return agentCaptureResult{}, err
@@ -875,6 +939,17 @@ func handleAgentCapture(hc daemon.HandlerCtx, req agentCaptureRequest) (agentCap
 // the kill target from the row's current terminal handle. Callers hold agentLock so
 // the handle it reads cannot be swapped mid-kill by a concurrent respawn.
 func killAgentTerminal(ctx context.Context, db *sql.DB, ag agentRow) error {
+	meta, err := getAgentMeta(ctx, db, ag.ID)
+	if err == nil {
+		if d, ok := driver.Get(meta.effectiveDriver()); ok {
+			if remote, isRemote := d.(driver.RemoteDriver); isRemote && meta.RemoteID != "" {
+				if err := remote.Stop(ctx, meta.RemoteID); err != nil {
+					return fmt.Errorf("stop remote agent %q (%s): %w", ag.ID, meta.RemoteID, err)
+				}
+				return nil
+			}
+		}
+	}
 	bk, ok := backend.Get(ag.Backend)
 	if !ok {
 		return opErr(codeUnsupported, fmt.Errorf("unknown backend: %s", ag.Backend))

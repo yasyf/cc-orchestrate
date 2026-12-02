@@ -13,6 +13,8 @@ import (
 	"github.com/yasyf/cc-interact/channel"
 	"github.com/yasyf/cc-interact/daemon"
 	"github.com/yasyf/cc-interact/event"
+
+	"github.com/yasyf/cc-orchestrate/driver"
 )
 
 // scrubClaudeCodeEnv unsets CLAUDE_CODE_* and CLAUDECODE so a claude child spawned
@@ -179,6 +181,24 @@ func (m *tailerManager) start(db *sql.DB, appendFn daemon.AppendFunc, ag agentRo
 				}
 			}
 			return emit(st)
+		}
+		meta, _ := getAgentMeta(cctx, db, ag.ID)
+		drvName := meta.effectiveDriver()
+		if d, ok := driver.Get(drvName); ok {
+			if remote, isRemote := d.(driver.RemoteDriver); isRemote && meta.RemoteID != "" {
+				if err := runCloudMonitor(cctx, db, appendFn, ag, meta, remote, cloudPollInterval, onStatus); err != nil {
+					log.Printf("cc-orchestrate: cloud monitor for agent %s stopped: %v", ag.ID, err)
+				}
+				return
+			}
+			if drvName != driver.Claude {
+				if local, isLocal := d.(driver.LocalDriver); isLocal {
+					if err := runTailerWithFinder(cctx, ag.SessionID, ag.Scope, m.interval, local.FindTranscript, onStatus); err != nil {
+						log.Printf("cc-orchestrate: tailer for agent %s stopped: %v", ag.ID, err)
+					}
+					return
+				}
+			}
 		}
 		// Grace-period interactive-prompt driver: before any transcript exists, probe
 		// the agent's screen and drive a known blocking prompt (e.g. the trust dialog)

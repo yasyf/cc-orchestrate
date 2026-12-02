@@ -22,6 +22,7 @@ import (
 
 	"github.com/yasyf/cc-orchestrate/backend"
 	"github.com/yasyf/cc-orchestrate/ccnotes"
+	"github.com/yasyf/cc-orchestrate/driver"
 )
 
 // lifecycle is the subject lifecycle the orchestrator writes: a spawned agent's
@@ -271,21 +272,29 @@ func requireActiveHierarchy(hc daemon.HandlerCtx, sprint sprintRow) (workstreamR
 // default sprint, or the active sprint. Every field is optional; the handler resolves
 // the target hierarchy through the precedence chain.
 type agentSpawnRequest struct {
-	Repo       string `json:"repo,omitempty"`
-	Workstream string `json:"workstream,omitempty"`
-	Sprint     string `json:"sprint,omitempty"`
-	Name       string `json:"name,omitempty"`
-	Cwd        string `json:"cwd,omitempty"`
-	Prompt     string `json:"prompt,omitempty"`
+	Repo         string `json:"repo,omitempty"`
+	Workstream   string `json:"workstream,omitempty"`
+	Sprint       string `json:"sprint,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Cwd          string `json:"cwd,omitempty"`
+	Prompt       string `json:"prompt,omitempty"`
+	Driver       string `json:"driver,omitempty"`
+	Model        string `json:"model,omitempty"`
+	RepoURL      string `json:"repo_url,omitempty"`
+	Ref          string `json:"ref,omitempty"`
+	AutoCreatePR bool   `json:"auto_create_pr,omitempty"`
 }
 
 // agentSpawnResult reports the new agent id, its subject, terminal handle, and
-// backend.
+// backend (plus driver and remote identifiers when using a non-default driver).
 type agentSpawnResult struct {
 	ID        string `json:"id"`
 	SubjectID string `json:"subject_id"`
 	Terminal  string `json:"terminal"`
 	Backend   string `json:"backend"`
+	Driver    string `json:"driver,omitempty"`
+	RemoteID  string `json:"remote_id,omitempty"`
+	RemoteURL string `json:"remote_url,omitempty"`
 }
 
 func handleSpawn(hc daemon.HandlerCtx, req agentSpawnRequest) (agentSpawnResult, error) {
@@ -297,12 +306,8 @@ func handleSpawn(hc daemon.HandlerCtx, req agentSpawnRequest) (agentSpawnResult,
 	if err != nil {
 		return agentSpawnResult{}, err
 	}
-	bname := ws.Backend
-	b, ok := backend.Get(bname)
-	if !ok {
-		return agentSpawnResult{}, opErr(codeUnsupported, fmt.Errorf("unknown backend: %s", bname))
-	}
-	if err := b.EnsureReady(hc.Ctx); err != nil {
+	drv, dname, err := resolveDriver(hc.Ctx, hc.DB, req.Driver)
+	if err != nil {
 		return agentSpawnResult{}, err
 	}
 	scope := cmp.Or(req.Cwd, ws.Worktree)
@@ -311,6 +316,18 @@ func handleSpawn(hc daemon.HandlerCtx, req agentSpawnRequest) (agentSpawnResult,
 			return agentSpawnResult{}, opErr(codeInvalidRequest, fmt.Errorf("relative cwd %q requires an absolute path when called with no scope", scope))
 		}
 		scope = filepath.Join(hc.Scope, scope)
+	}
+	if remote, ok := drv.(driver.RemoteDriver); ok {
+		return handleRemoteSpawn(hc, sprint, ws, scope, req, dname, remote)
+	}
+
+	bname := ws.Backend
+	b, ok := backend.Get(bname)
+	if !ok {
+		return agentSpawnResult{}, opErr(codeUnsupported, fmt.Errorf("unknown backend: %s", bname))
+	}
+	if err := b.EnsureReady(hc.Ctx); err != nil {
+		return agentSpawnResult{}, err
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -340,7 +357,35 @@ func handleSpawn(hc daemon.HandlerCtx, req agentSpawnRequest) (agentSpawnResult,
 		return agentSpawnResult{}, err
 	}
 	spawnNonce := uuid.NewString()
-	command, err := wrapForCapture(self, sid, spawnNonce, launcher, claudeCommand(self, sid, scope, req.Prompt), b.Caps())
+	var childCmd []string
+	var meta agentDriverMeta
+	if dname == driver.Claude {
+		childCmd = claudeCommand(self, sid, scope, req.Prompt)
+		if req.Model != "" {
+			// Insert --model before the optional trailing prompt.
+			if req.Prompt != "" {
+				childCmd = append(slices.Clone(childCmd[:len(childCmd)-1]), "--model", req.Model, req.Prompt)
+			} else {
+				childCmd = append(childCmd, "--model", req.Model)
+			}
+			meta.Model = req.Model
+		}
+	} else {
+		local, ok := drv.(driver.LocalDriver)
+		if !ok {
+			return agentSpawnResult{}, opErr(codeUnsupported, fmt.Errorf("driver %q does not support local spawn", dname))
+		}
+		childCmd = local.SpawnCommand(driver.SpawnSpec{
+			Self:      self,
+			SessionID: sid,
+			Scope:     scope,
+			Name:      name,
+			Prompt:    req.Prompt,
+			Model:     req.Model,
+		})
+		meta = agentDriverMeta{Driver: dname, Model: req.Model}
+	}
+	command, err := wrapForCapture(self, sid, spawnNonce, launcher, childCmd, b.Caps())
 	if err != nil {
 		return agentSpawnResult{}, err
 	}
@@ -385,6 +430,10 @@ func handleSpawn(hc daemon.HandlerCtx, req agentSpawnRequest) (agentSpawnResult,
 		_ = b.Kill(hc.Ctx, handle)
 		return agentSpawnResult{}, err
 	}
+	if err := setAgentMeta(hc.Ctx, hc.DB, ag.ID, meta); err != nil {
+		_ = b.Kill(hc.Ctx, handle)
+		return agentSpawnResult{}, err
+	}
 	spawnAfterInsert()
 	// Re-check the hierarchy on a fresh sprint read: a container-kill racing this spawn
 	// either captured this insert or is observed killed here — closing the orphan window.
@@ -408,7 +457,103 @@ func handleSpawn(hc daemon.HandlerCtx, req agentSpawnRequest) (agentSpawnResult,
 	fleetLog.emit(hc.Ctx, spawnedFrame(ag))
 	tailers.start(hc.DB, hc.Append, ag)
 
-	return agentSpawnResult{ID: sid, SubjectID: sub.ID, Terminal: handle.ID, Backend: string(bname)}, nil
+	res := agentSpawnResult{ID: sid, SubjectID: sub.ID, Terminal: handle.ID, Backend: string(bname)}
+	if dname != driver.Claude {
+		res.Driver = string(dname)
+	}
+	return res, nil
+}
+
+func handleRemoteSpawn(hc daemon.HandlerCtx, sprint sprintRow, ws workstreamRow, scope string, req agentSpawnRequest, dname driver.Name, remote driver.RemoteDriver) (agentSpawnResult, error) {
+	if err := remote.EnsureReady(hc.Ctx); err != nil {
+		return agentSpawnResult{}, opErr(codeNotReady, err)
+	}
+	sid := uuid.NewString()
+	name := cmp.Or(req.Name, "agent-"+sid[:8])
+
+	ccTask := ""
+	if ws.CCNotesProject != "" && sprint.CCNotesSprint != "" && ccnotes.Enabled(hc.Ctx, ws.Worktree) {
+		var err error
+		ccTask, err = ccnotes.CreateTask(hc.Ctx, ws.Worktree, cmp.Or(req.Name, agentSlug(sid)), ws.Branch, sprint.CCNotesSprint, ws.CCNotesProject)
+		if err != nil {
+			return agentSpawnResult{}, err
+		}
+	}
+
+	repoURL := cmp.Or(req.RepoURL, driver.ResolveGitRemoteURL(hc.Ctx, scope))
+	ref := cmp.Or(req.Ref, ws.Branch)
+	spawned, err := remote.Spawn(hc.Ctx, driver.SpawnSpec{
+		SessionID:    sid,
+		Scope:        scope,
+		Name:         name,
+		Prompt:       req.Prompt,
+		Model:        req.Model,
+		RepoURL:      repoURL,
+		Ref:          ref,
+		AutoCreatePR: req.AutoCreatePR,
+	})
+	if err != nil {
+		return agentSpawnResult{}, err
+	}
+
+	sub, _, err := hc.Subjects.Start(hc.Ctx, subject.Window{Session: spawned.RemoteID}, scope, agentSlug(sid), lifecycle, true)
+	if err != nil {
+		_ = remote.Stop(context.WithoutCancel(hc.Ctx), spawned.RemoteID)
+		return agentSpawnResult{}, err
+	}
+
+	ag := agentRow{
+		ID: sid, SprintID: sprint.ID, Backend: backend.Name(dname), TerminalHandle: spawned.RemoteID,
+		SessionID: spawned.RemoteID, Scope: scope, Name: name, Prompt: req.Prompt,
+		SubjectID: sub.ID, CCNotesTask: ccTask, Status: StatusActive,
+		State: mapCloudState(spawned.Status, spawned.RunStatus), CreatedAt: nowStamp(),
+	}
+	meta := agentDriverMeta{
+		Driver:    dname,
+		Model:     req.Model,
+		RemoteID:  spawned.RemoteID,
+		RemoteURL: spawned.URL,
+	}
+
+	mu := agentLock(sid)
+	mu.Lock()
+	defer mu.Unlock()
+	if err := insertAgent(hc.Ctx, hc.DB, ag); err != nil {
+		_ = remote.Stop(context.WithoutCancel(hc.Ctx), spawned.RemoteID)
+		return agentSpawnResult{}, err
+	}
+	if err := setAgentMeta(hc.Ctx, hc.DB, ag.ID, meta); err != nil {
+		_ = remote.Stop(context.WithoutCancel(hc.Ctx), spawned.RemoteID)
+		return agentSpawnResult{}, err
+	}
+	spawnAfterInsert()
+	fresh, err := getSprint(hc.Ctx, hc.DB, sprint.ID, "")
+	if err != nil {
+		return agentSpawnResult{}, err
+	}
+	if _, _, err := requireActiveHierarchy(hc, fresh); err != nil {
+		if cerr := compensateSpawnLocked(hc.Ctx, hc.DB, hc.Append, ag); cerr != nil {
+			return agentSpawnResult{}, cerr
+		}
+		return agentSpawnResult{}, err
+	}
+	if _, err := hc.Append(hc.Ctx, &event.Event{
+		SubjectID: sub.ID, Origin: event.OriginSystem, Type: EventSpawned, Payload: spawnedPayload(ag),
+	}); err != nil {
+		return agentSpawnResult{}, err
+	}
+	fleetLog.emit(hc.Ctx, spawnedFrame(ag))
+	tailers.start(hc.DB, hc.Append, ag)
+
+	return agentSpawnResult{
+		ID:        sid,
+		SubjectID: sub.ID,
+		Terminal:  spawned.RemoteID,
+		Backend:   string(dname),
+		Driver:    string(dname),
+		RemoteID:  spawned.RemoteID,
+		RemoteURL: spawned.URL,
+	}, nil
 }
 
 // compensateSpawnLocked undoes a spawn whose post-insert hierarchy re-check failed,
@@ -457,6 +602,22 @@ func compensateSpawnLocked(ctx context.Context, db *sql.DB, appendFn daemon.Appe
 // and a kill that itself fails logs the terminal's full identity for manual
 // cleanup before surfacing both errors.
 func respawnAgent(ctx context.Context, db *sql.DB, appendFn daemon.AppendFunc, ag agentRow) (backend.AgentHandle, error) {
+	meta, err := getAgentMeta(ctx, db, ag.ID)
+	if err != nil {
+		return backend.AgentHandle{}, err
+	}
+	drvName := meta.effectiveDriver()
+	if d, ok := driver.Get(drvName); ok {
+		if remote, isRemote := d.(driver.RemoteDriver); isRemote && meta.RemoteID != "" {
+			if err := remote.Resume(ctx, meta.RemoteID); err != nil {
+				return backend.AgentHandle{}, fmt.Errorf("resume remote agent %q (%s): %w", ag.ID, meta.RemoteID, err)
+			}
+			//nolint:contextcheck // tailer intentionally derives from the daemon-lifetime base ctx, not this caller's ctx (see tailerManager doc)
+			tailers.start(db, appendFn, ag)
+			return backend.AgentHandle{Backend: ag.Backend, ID: meta.RemoteID, Name: ag.Name, SessionID: ag.SessionID}, nil
+		}
+	}
+
 	b, ok := backend.Get(ag.Backend)
 	if !ok {
 		return backend.AgentHandle{}, fmt.Errorf("unknown backend: %s", ag.Backend)
@@ -481,7 +642,26 @@ func respawnAgent(ctx context.Context, db *sql.DB, appendFn daemon.AppendFunc, a
 		return backend.AgentHandle{}, err
 	}
 	spawnNonce := uuid.NewString()
-	command, err := wrapForCapture(self, ag.SessionID, spawnNonce, launcher, resumeCommand(self, ag.SessionID, ag.Scope), b.Caps())
+	var childCmd []string
+	if drvName == driver.Claude {
+		childCmd = resumeCommand(self, ag.SessionID, ag.Scope)
+		if meta.Model != "" {
+			childCmd = append(childCmd, "--model", meta.Model)
+		}
+	} else if d, ok := driver.Get(drvName); ok {
+		if local, isLocal := d.(driver.LocalDriver); isLocal {
+			childCmd = local.ResumeCommand(driver.ResumeSpec{
+				Self:      self,
+				SessionID: ag.SessionID,
+				Scope:     ag.Scope,
+				Model:     meta.Model,
+			})
+		}
+	}
+	if len(childCmd) == 0 {
+		childCmd = resumeCommand(self, ag.SessionID, ag.Scope)
+	}
+	command, err := wrapForCapture(self, ag.SessionID, spawnNonce, launcher, childCmd, b.Caps())
 	if err != nil {
 		return backend.AgentHandle{}, err
 	}
@@ -633,7 +813,11 @@ func respawnOneAgent(hc daemon.HandlerCtx, id string) (agentView, error) {
 	if err != nil {
 		return agentView{}, err
 	}
-	return newAgentView(final), nil
+	meta, err := getAgentMeta(hc.Ctx, hc.DB, final.ID)
+	if err != nil {
+		return agentView{}, err
+	}
+	return newAgentViewWithMeta(final, meta), nil
 }
 
 // isConflict reports whether err is opErr-tagged Conflict.
