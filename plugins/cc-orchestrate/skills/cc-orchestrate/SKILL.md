@@ -1,17 +1,19 @@
 ---
 name: cc-orchestrate
-description: Drive cc-orchestrate (the cco CLI) to spawn, watch, message, and kill fleets of Claude Code agents across backends (herd, superset, cmux, zellij, tmux). Use when orchestrating agents with cco or cc-orchestrate — creating repos, workstreams, and sprints; spawning agents into git worktrees; streaming agent status; or driving a fleet from a parent session over MCP.
+description: Drive cc-orchestrate (the cco CLI) to spawn, watch, steer, and kill fleets of Claude Code, cursor-agent, and Cursor Cloud agents across backends (herd, superset, cmux, zellij, tmux). Use when orchestrating agents with cco or cc-orchestrate — creating repos, workstreams, and sprints; spawning local or Cloud agents; streaming agent status; visualizing a fleet in a Cursor Canvas; or driving a fleet from a parent session over MCP.
 ---
 
 # Driving cc-orchestrate (`cco`)
 
-`cc-orchestrate` runs a fleet of Claude Code agents through one CLI instead of a
-sprawl of terminal tabs. The binary is `cc-orchestrate`; the Homebrew cask also
-installs a short **`cco`** alias — they are the same binary, fully interchangeable.
-From source, use `go run .` or `./cc-orchestrate`. This skill uses `cco`.
+`cc-orchestrate` runs a fleet of Claude Code, local `cursor-agent`, and Cursor Cloud
+agents through one CLI instead of a sprawl of terminal tabs. The binary is
+`cc-orchestrate`; the Homebrew cask also installs a short **`cco`** alias — they are
+the same binary, fully interchangeable. From source, use `go run .` or
+`./cc-orchestrate`. This skill uses `cco`.
 
 For the exhaustive command/flag table and the full MCP tool list, read
-`reference.md` beside this file.
+`reference.md` beside this file. For rendering a live fleet dashboard in Cursor
+Canvas (`WriteCanvas` + `openAgent`), read `canvas.md`.
 
 ## First-time setup
 
@@ -51,14 +53,22 @@ repo            a git repository
 - A lazy **daemon** owns all state (SQLite under `~/.cc-orchestrate`) and tails each
   agent's transcript. It auto-starts on first use — never launch it by hand.
 
-## Backends
+## Backends and drivers
 
-The runtime that places and spawns an agent. cc-orchestrate uses the first installed
-one in a fixed precedence: **herd, superset, cmux, zellij, tmux**. Inspect and pin:
+Two orthogonal choices control where and what runs:
+
+- **Backends** place local sessions in a multiplexer, in fixed precedence:
+  **herd, superset, cmux, zellij, tmux**.
+- **Drivers** select the agent runtime: **`claude`** (default, local CLI),
+  **`cursor-agent`** (local Cursor CLI), or **`cursor-cloud`** (Cursor Cloud Agents
+  API v1, requires `CURSOR_API_KEY`; spawns remote Cloud Agents without a local
+  multiplexer pane and steers them via `delivery: "steer"`).
 
 ```bash
 cco backends list                # show installed backends and the effective default (*)
-cco backends select tmux         # pin one (must be installed)
+cco backends select tmux         # pin a placement backend
+cco drivers list                 # show agent drivers, kind, availability, and default (*)
+cco drivers select cursor-cloud  # pin the default driver (override per spawn with --driver)
 ```
 
 ## Core flow
@@ -118,22 +128,23 @@ under a Monitor.
 
 ## Drive a fleet from a parent agent over MCP
 
-A parent Claude Code session can run the whole fleet through MCP tools. Register the
-control server in the parent's `.mcp.json`:
+A parent Claude Code or Cursor session can run the whole fleet through MCP tools:
 
-```json
-{
-  "mcpServers": {
-    "cc-orchestrate": { "command": "cc-orchestrate", "args": ["mcp"] }
-  }
-}
-```
+- **Claude Code** (`.mcp.json`): `{ "command": "cc-orchestrate", "args": ["mcp"] }`
+- **Cursor / generic MCP clients** (`mcp.cursor.json` or `.cursor/mcp.json`):
+  `{ "command": "cc-orchestrate", "args": ["mcp-stdio"] }` (standard stdio JSON-RPC
+  2.0 without Claude-specific channel capabilities)
 
 It exposes one tool per op, grouped by entity: `backends_list` / `backend_select`;
-`config_get` / `config_set`; `repo_*`; `workstream_*`; `sprint_*` (including
-`sprint_kill`); `agent_spawn` / `agent_list` / `agent_show` / `agent_send_message` /
-`agent_kill` / `agent_respawn` / `agent_capture`; and `fleet_status` /
-`fleet_serialize` / `fleet_restore`. The MCP surface is request/response only; for
-live status, run `cco agent watch` or `cco fleet watch` alongside it. See
-`reference.md` for the full tool list and every flag. The same ops are also an HTTP
-API with a fleet-wide event stream — `docs/xrpc.md` in the repo covers it.
+`drivers_list` / `driver_select`; `config_get` / `config_set`; `repo_*`;
+`workstream_*`; `sprint_*` (including `sprint_kill`); `agent_spawn` / `agent_list` /
+`agent_show` / `agent_send_message` / `agent_kill` / `agent_respawn` / `agent_capture`;
+and `fleet_status` / `fleet_canvas`.
+
+## Visualize the fleet in a Cursor Canvas
+
+Call `cco fleet status --canvas` (or the `fleet_canvas` MCP tool) to fetch a
+pre-joined JSON snapshot with per-driver counts and `open_agent_id` fields, then
+render a standalone Canvas via `WriteCanvas` using the template in `canvas.md`.
+Each `cursor-cloud` and `cursor-agent` row includes an `open_agent_id` wired to
+`useCanvasAction()` (`{ type: "openAgent", agentId }`).

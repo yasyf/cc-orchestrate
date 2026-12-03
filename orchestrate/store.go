@@ -689,9 +689,10 @@ type configEntry struct {
 	Value string `json:"value"`
 }
 
-// listConfig returns every persisted config key-value pair, ordered by key.
+// listConfig returns every persisted config key-value pair, ordered by key,
+// excluding internal per-agent metadata rows stored under agent.meta.*.
 func listConfig(ctx context.Context, db *sql.DB) ([]configEntry, error) {
-	rows, err := db.QueryContext(ctx, `SELECT key, value FROM config ORDER BY key`)
+	rows, err := db.QueryContext(ctx, `SELECT key, value FROM config WHERE key NOT LIKE ? ORDER BY key`, agentMetaKeyPrefix+"%")
 	if err != nil {
 		return nil, fmt.Errorf("list config: %w", err)
 	}

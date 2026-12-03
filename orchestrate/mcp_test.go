@@ -60,14 +60,14 @@ func TestMCPServer(t *testing.T) {
 		got[tool.Name] = true
 	}
 	want := []string{
-		"backends_list", "backend_select", "config_get", "config_set",
+		"backends_list", "backend_select", "drivers_list", "driver_select", "config_get", "config_set",
 		"registry_list",
 		"repo_create", "repo_list", "repo_activate", "repo_kill",
 		"workstream_create", "workstream_list", "workstream_activate", "workstream_kill",
 		"sprint_create", "sprint_list", "sprint_activate", "sprint_kill",
 		"agent_spawn", "agent_list", "agent_show", "agent_send_message", "agent_kill",
 		"agent_respawn", "agent_adopt", "agent_capture", "adopt_list",
-		"fleet_status",
+		"fleet_status", "fleet_canvas",
 	}
 	if len(listReply.Result.Tools) != len(want) {
 		t.Fatalf("advertised %d tools, want %d: %v", len(listReply.Result.Tools), len(want), got)

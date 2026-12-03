@@ -58,6 +58,7 @@ func Root() *cobra.Command {
 		ptyHostCmd(),
 		scrubExecCmd(),
 		backendsCmd(),
+		driversCmd(),
 		configCmd(),
 		repoCmd(),
 		workstreamCmd(),
@@ -66,6 +67,7 @@ func Root() *cobra.Command {
 		adoptCmd(),
 		fleetCmd(),
 		mcpCmd(),
+		mcpStdioCmd(),
 		cmd.SetupChannelsCmd(d, channelPlugin, "Channel delivery is enabled. New agent spawns will now load the cc-orchestrate channel."),
 	)
 	r.AddCommand(platformCmds()...)
@@ -668,18 +670,42 @@ func agentCmd() *cobra.Command {
 	}
 
 	var spawnRepo, spawnWorkstream, spawnSprint, spawnName, spawnCwd, spawnPrompt string
+	var spawnDriver, spawnModel, spawnRepoURL, spawnRef string
+	var spawnAutoCreatePR bool
 	spawn := &cobra.Command{
 		Use:   "spawn",
 		Short: "Spawn a child agent into a sprint",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			return runRender(c, mAgentSpawn, map[string]string{
+			req := map[string]any{
 				"repo": spawnRepo, "workstream": spawnWorkstream, "sprint": spawnSprint,
 				"name": spawnName, "cwd": spawnCwd, "prompt": spawnPrompt,
-			}, func(w io.Writer, out agentSpawnResult) error {
+			}
+			if spawnDriver != "" {
+				req["driver"] = spawnDriver
+			}
+			if spawnModel != "" {
+				req["model"] = spawnModel
+			}
+			if spawnRepoURL != "" {
+				req["repo_url"] = spawnRepoURL
+			}
+			if spawnRef != "" {
+				req["ref"] = spawnRef
+			}
+			if spawnAutoCreatePR {
+				req["auto_create_pr"] = true
+			}
+			return runRender(c, mAgentSpawn, req, func(w io.Writer, out agentSpawnResult) error {
 				_, _ = fmt.Fprintf(w, "agent:    %s\n", out.ID)
+				if out.Driver != "" {
+					_, _ = fmt.Fprintf(w, "driver:   %s\n", out.Driver)
+				}
 				_, _ = fmt.Fprintf(w, "backend:  %s\n", out.Backend)
 				_, err := fmt.Fprintf(w, "terminal: %s\n", out.Terminal)
+				if err == nil && out.RemoteURL != "" {
+					_, err = fmt.Fprintf(w, "url:      %s\n", out.RemoteURL)
+				}
 				return err
 			})
 		},
@@ -690,6 +716,11 @@ func agentCmd() *cobra.Command {
 	spawn.Flags().StringVar(&spawnName, "name", "", "human-readable agent name")
 	spawn.Flags().StringVar(&spawnCwd, "cwd", "", "working directory / scope (defaults to the workstream worktree)")
 	spawn.Flags().StringVar(&spawnPrompt, "prompt", "", "initial prompt for the child agent")
+	spawn.Flags().StringVar(&spawnDriver, "driver", "", "agent runtime driver: claude (default), cursor-agent, or cursor-cloud")
+	spawn.Flags().StringVar(&spawnModel, "model", "", "optional model id for the spawned agent")
+	spawn.Flags().StringVar(&spawnRepoURL, "repo-url", "", "repository URL override for cursor-cloud (defaults to origin remote)")
+	spawn.Flags().StringVar(&spawnRef, "ref", "", "starting branch or commit ref for cursor-cloud (defaults to workstream branch)")
+	spawn.Flags().BoolVar(&spawnAutoCreatePR, "auto-create-pr", false, "ask cursor-cloud to open a pull request automatically")
 
 	var listRepo, listStatus string
 	list := &cobra.Command{
@@ -733,7 +764,7 @@ func agentCmd() *cobra.Command {
 		RunE: func(c *cobra.Command, args []string) error {
 			return runRender(c, mAgentShow, map[string]string{"agent_id": args[0]},
 				func(w io.Writer, a agentView) error {
-					return renderKV(w, [][2]string{
+					pairs := [][2]string{
 						{"agent", a.ID},
 						{"name", a.Name},
 						{"status", a.Status},
@@ -742,7 +773,14 @@ func agentCmd() *cobra.Command {
 						{"tokens", strconv.Itoa(a.Tokens)},
 						{"restart", strconv.Itoa(a.RestartCount)},
 						{"updated", a.UpdatedAt},
-					})
+					}
+					if a.Driver != "" {
+						pairs = append(pairs, [2]string{"driver", a.Driver})
+					}
+					if a.RemoteURL != "" {
+						pairs = append(pairs, [2]string{"url", a.RemoteURL})
+					}
+					return renderKV(w, pairs)
 				})
 		},
 	}
@@ -1060,12 +1098,19 @@ func fleetCmd() *cobra.Command {
 		Short: "Inspect and stream the whole agent fleet",
 	}
 
-	var watch bool
+	var watch, canvas bool
 	status := &cobra.Command{
 		Use:   "status",
 		Short: "Show the fleet: counts, the resume cursor, and a joined agent table",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if canvas {
+				reply, err := runOp(c, mFleetCanvas.op(), nil)
+				if err != nil {
+					return err
+				}
+				return writeJSONLine(c.OutOrStdout(), reply.Body)
+			}
 			if watch {
 				return runFleetStatusWatch(c)
 			}
@@ -1073,6 +1118,7 @@ func fleetCmd() *cobra.Command {
 		},
 	}
 	status.Flags().BoolVar(&watch, "watch", false, "repaint the status as fleet events arrive")
+	status.Flags().BoolVar(&canvas, "canvas", false, "emit a pre-joined JSON snapshot tailored for Cursor Canvas rendering")
 
 	watchCmd := &cobra.Command{
 		Use:   "watch",

@@ -33,9 +33,10 @@ jobs:
       - name: Assert plugin manifest and descriptor agree on version
         run: |
           manifest="$(jq -r .version plugins/cc-orchestrate/.claude-plugin/plugin.json)"
+          cursor_manifest="$(jq -r .version plugins/cc-orchestrate/.cursor-plugin/plugin.json)"
           descriptor="$(tail -n +2 plugins/cc-orchestrate/bin/cco.binrun | jq -r .version.static)"
-          test "$manifest" = "$descriptor" \
-            || { echo "version drift: plugin.json=$manifest descriptor=$descriptor" >&2; exit 1; }
+          test "$manifest" = "$descriptor" && test "$cursor_manifest" = "$descriptor" \
+            || { echo "version drift: claude=$manifest cursor=$cursor_manifest descriptor=$descriptor" >&2; exit 1; }
       - name: Assert the cask de-quarantine steps stay behind the Developer ID gate
         run: |
           cask="$(sed -n '/^homebrew_casks:/,$p' .goreleaser.yaml)"

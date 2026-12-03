@@ -1,0 +1,25 @@
+{
+  "name": "cc-orchestrate",
+  "displayName": "cc-orchestrate",
+  "version": "0.20.2",
+  "description": "Drive cc-orchestrate agent fleets from Cursor — spawn, watch, steer, and visualize local Claude Code, cursor-agent, and Cursor Cloud Agents via MCP and Canvas.",
+  "author": {
+    "name": "yasyf",
+    "email": "yasyf@yasyf.com",
+    "url": "https://github.com/yasyf"
+  },
+  "homepage": "https://github.com/yasyf/cc-orchestrate",
+  "repository": "https://github.com/yasyf/cc-orchestrate",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "keywords": [
+    "cc-orchestrate",
+    "cursor",
+    "cloud-agents",
+    "agents",
+    "orchestration",
+    "fleet",
+    "canvas"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./mcp.cursor.json"
+}

@@ -126,7 +126,7 @@ func reconcileVanishedAgents(ctx context.Context, db *sql.DB, appendFn daemon.Ap
 		return nil
 	}
 	for _, ag := range agents {
-		if ag.Status != StatusActive || containsAgentHandle(live, ag.TerminalHandle) {
+		if ag.Status != StatusActive || isRemoteAgentRow(ag) || containsAgentHandle(live, ag.TerminalHandle) {
 			continue
 		}
 		if err := reconcileVanished(ctx, db, appendFn, ag); err != nil {
@@ -143,7 +143,7 @@ func reconcileVanishedAgents(ctx context.Context, db *sql.DB, appendFn daemon.Ap
 // whose process is still alive from being resumed.
 func reconcileStaleAgents(ctx context.Context, db *sql.DB, appendFn daemon.AppendFunc, prober backend.AgentProber, agents []agentRow) error {
 	for _, ag := range agents {
-		if ag.Status != StatusActive || recentlySpawned(ag) || !transcriptStale(ag) {
+		if ag.Status != StatusActive || isRemoteAgentRow(ag) || recentlySpawned(ag) || !transcriptStale(ag) {
 			continue
 		}
 		if err := reconcileDeadChild(ctx, db, appendFn, ag, proberConfirmDead(db, prober)); err != nil {

@@ -65,16 +65,18 @@ jobs:
           chmod +x plugins/cc-orchestrate/bin/cco.binrun
           jq --arg v "$version" '.version = $v' plugins/cc-orchestrate/.claude-plugin/plugin.json > plugins/cc-orchestrate/.claude-plugin/plugin.json.tmp
           mv plugins/cc-orchestrate/.claude-plugin/plugin.json.tmp plugins/cc-orchestrate/.claude-plugin/plugin.json
+          jq --arg v "$version" '.version = $v' plugins/cc-orchestrate/.cursor-plugin/plugin.json > plugins/cc-orchestrate/.cursor-plugin/plugin.json.tmp
+          mv plugins/cc-orchestrate/.cursor-plugin/plugin.json.tmp plugins/cc-orchestrate/.cursor-plugin/plugin.json
       - name: Validate descriptor
         run: go run github.com/yasyf/binrun/cmd/binrun@v0.1.1 -- parse plugins/cc-orchestrate/bin/cco.binrun
       - name: Commit refreshed descriptor and manifest to main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet -- plugins/cc-orchestrate/bin/cco.binrun plugins/cc-orchestrate/.claude-plugin/plugin.json; then
+          if git diff --quiet -- plugins/cc-orchestrate/bin/cco.binrun plugins/cc-orchestrate/.claude-plugin/plugin.json plugins/cc-orchestrate/.cursor-plugin/plugin.json; then
             echo "descriptor and manifest already current for ${GITHUB_REF_NAME}"
           else
-            git add plugins/cc-orchestrate/bin/cco.binrun plugins/cc-orchestrate/.claude-plugin/plugin.json
+            git add plugins/cc-orchestrate/bin/cco.binrun plugins/cc-orchestrate/.claude-plugin/plugin.json plugins/cc-orchestrate/.cursor-plugin/plugin.json
             git commit -m "chore(release): sync cco.binrun + manifest to ${GITHUB_REF_NAME}"
             git pull --rebase origin main
             git push origin HEAD:main

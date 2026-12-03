@@ -421,6 +421,10 @@ func handleFleetStatus(hc daemon.HandlerCtx, _ fleetStatusRequest) (fleetStatusR
 	if err != nil {
 		return fleetStatusResult{}, err
 	}
+	metas, err := listAgentMeta(hc.Ctx, hc.DB)
+	if err != nil {
+		return fleetStatusResult{}, err
+	}
 	res := fleetStatusResult{
 		FleetSubject: fleetSubject,
 		Seq:          seq,
@@ -441,7 +445,7 @@ func handleFleetStatus(hc daemon.HandlerCtx, _ fleetStatusRequest) (fleetStatusR
 		res.Sprints[i] = newSprintView(sp)
 	}
 	for i, ag := range agents {
-		res.Agents[i] = newAgentView(ag)
+		res.Agents[i] = newAgentViewWithMeta(ag, metas[ag.ID])
 	}
 	return res, nil
 }

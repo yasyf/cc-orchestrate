@@ -167,7 +167,7 @@ func (a *statusAcc) status() Status {
 func (a *statusAcc) state() State {
 	if len(a.pending) > 0 {
 		for _, name := range a.pending {
-			if name == "AskUserQuestion" {
+			if name == "AskUserQuestion" || name == "AskQuestion" {
 				return StateAwaiting
 			}
 		}
@@ -209,12 +209,23 @@ func decodeBlocks(raw json.RawMessage) []contentBlock {
 // and otherwise the value of the alphabetically first input key.
 func toolTarget(name string, input map[string]json.RawMessage) string {
 	switch name {
-	case "Bash":
+	case "Bash", "Shell", "run_terminal_cmd":
 		return rawString(input["command"])
 	case "Read", "Edit", "Write":
+		if v := rawString(input["file_path"]); v != "" {
+			return v
+		}
+		return rawString(input["path"])
+	case "StrReplace", "Delete", "read_file":
+		if v := rawString(input["path"]); v != "" {
+			return v
+		}
 		return rawString(input["file_path"])
 	case "Grep", "Glob":
-		return rawString(input["pattern"])
+		if v := rawString(input["pattern"]); v != "" {
+			return v
+		}
+		return rawString(input["glob_pattern"])
 	case "Task":
 		return rawString(input["description"])
 	default:

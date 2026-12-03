@@ -169,6 +169,7 @@ func TestMCPName(t *testing.T) {
 func TestMCPToolParity(t *testing.T) {
 	want := map[string]bool{
 		"backends_list": true, "backend_select": true,
+		"drivers_list": true, "driver_select": true,
 		"config_get": true, "config_set": true,
 		"registry_list": true,
 		"repo_create":   true, "repo_list": true, "repo_activate": true, "repo_kill": true,
@@ -176,7 +177,7 @@ func TestMCPToolParity(t *testing.T) {
 		"sprint_create": true, "sprint_list": true, "sprint_activate": true, "sprint_kill": true,
 		"agent_spawn": true, "agent_list": true, "agent_show": true, "agent_send_message": true, "agent_kill": true,
 		"agent_respawn": true, "agent_adopt": true, "agent_capture": true, "adopt_list": true,
-		"fleet_status": true,
+		"fleet_status": true, "fleet_canvas": true,
 	}
 	got := map[string]bool{}
 	for _, tool := range mcpTools() {
