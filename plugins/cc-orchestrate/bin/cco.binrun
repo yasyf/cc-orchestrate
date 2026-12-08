@@ -3,36 +3,36 @@
   "schema": 1,
   "name": "cc-orchestrate",
   "kind": "release-binary",
-  "version": {"static": "0.20.3"},
+  "version": {"static": "0.20.4"},
   "platforms": {
     "macos-aarch64": {
-      "size": 8367162,
+      "size": 8374768,
       "hash": "sha256",
-      "digest": "7ccea7cce13bc0cbb4ab18eca1d66b91a5d0685bfbe7e415da6c34f06acef4dd",
+      "digest": "6677c7e5b85be6d40ad52adaa5a2924eefa430e5e05c85addafc59d1d3e4ad84",
       "format": "tar.gz",
       "path": "cc-orchestrate",
       "providers": [
-        {"type": "github-release", "repo": "yasyf/cc-orchestrate", "tag": "v0.20.3", "name": "cc-orchestrate_0.20.3_darwin_arm64.tar.gz"}
+        {"type": "github-release", "repo": "yasyf/cc-orchestrate", "tag": "v0.20.4", "name": "cc-orchestrate_0.20.4_darwin_arm64.tar.gz"}
       ]
     },
     "macos-x86_64": {
-      "size": 9200730,
+      "size": 9209656,
       "hash": "sha256",
-      "digest": "726efcbe0bcd7e7ceadf725cefa534c4248d88f6a8ef1dd525d73389ebc70a63",
+      "digest": "82a5c09a7dd11fbb9b83b19adcc24a0e8490072db4adb567fd026613ea1aaf65",
       "format": "tar.gz",
       "path": "cc-orchestrate",
       "providers": [
-        {"type": "github-release", "repo": "yasyf/cc-orchestrate", "tag": "v0.20.3", "name": "cc-orchestrate_0.20.3_darwin_amd64.tar.gz"}
+        {"type": "github-release", "repo": "yasyf/cc-orchestrate", "tag": "v0.20.4", "name": "cc-orchestrate_0.20.4_darwin_amd64.tar.gz"}
       ]
     },
     "linux-x86_64": {
-      "size": 9533838,
+      "size": 9548108,
       "hash": "sha256",
-      "digest": "c7c3786b4bc510c151edd5797f5be0557ec711e05f74d639cf768feba46a5f9e",
+      "digest": "1e739b46a691b4ae1adea2d9434e223cc1d78ca87338ca4c05aec2066fd3106f",
       "format": "tar.gz",
       "path": "cc-orchestrate",
       "providers": [
-        {"type": "github-release", "repo": "yasyf/cc-orchestrate", "tag": "v0.20.3", "name": "cc-orchestrate_0.20.3_linux_amd64.tar.gz"}
+        {"type": "github-release", "repo": "yasyf/cc-orchestrate", "tag": "v0.20.4", "name": "cc-orchestrate_0.20.4_linux_amd64.tar.gz"}
       ]
     }
   }

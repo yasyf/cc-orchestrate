@@ -1,7 +1,7 @@
 {
   "name": "cc-orchestrate",
   "displayName": "cc-orchestrate",
-  "version": "0.20.3",
+  "version": "0.20.4",
   "description": "Drive cc-orchestrate agent fleets from Cursor — spawn, watch, steer, and visualize local Claude Code, cursor-agent, and Cursor Cloud Agents via MCP and Canvas.",
   "author": {
     "name": "yasyf",
