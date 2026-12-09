@@ -22,7 +22,7 @@ cc-orchestrate/
 ├── plugins/          # the cc-orchestrate Claude Code plugin (published via .claude-plugin/marketplace.json)
 ├── scripts/          # build-libghostty.sh — native libghostty-vt build for the cgo path
 ├── docs/             # brand assets + the GitHub Pages landing site (docs/site)
-├── .github/          # Actions: CI (Linux suite + darwin vet/lint/vuln per PR; macOS build, integration, cgo weekly) and the GoReleaser release
+├── .github/          # Actions: CI (Linux suite + darwin vet/lint/vuln per PR; macOS build, integration, cgo on demand via `macos` label or Run workflow + first Monday monthly) and the GoReleaser release
 ├── AGENTS.md         # This file — shared conventions
 └── README.md         # Project overview
 ```

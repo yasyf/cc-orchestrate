@@ -3,18 +3,20 @@ name: CI
 # Every PR runs the Linux suite, the darwin vet/build, lint and govulncheck on
 # Ubuntu. A push to main reruns them only when no PR at the same tree passed CI
 # first (a direct push), so each merge is graded once. The macOS legs (pure-Go
-# suite, tmux integration, cgo -race) run weekly and on dispatch.
+# suite, tmux integration, cgo -race) run on demand (Run workflow, or a `macos`
+# label on a PR) and once a month, on the first Monday.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
   schedule:
     - cron: "29 9 * * 1"
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.event.pull_request.number || github.ref }}-${{ github.event.action == 'labeled' && 'label' || 'run' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -59,10 +61,29 @@ jobs:
           [ "$run" = false ] || echo "$SHA has no passing PR run at its tree; running the suite"
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
+  # The Monday cron fires weekly; only the first Monday of the month goes on.
+  monthly:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      due: ${{ steps.day.outputs.due }}
+    steps:
+      - id: day
+        run: echo "due=$([ "$(date -u +%-d)" -le 7 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   # Pure-Go path (CGO_ENABLED=0 → the charmbracelet/x/vt grid). Fast, no toolchain;
   # covers all logic plus the x/vt grid. The cgo/go-libghostty grid has its own job.
   build:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: monthly
+    if: >-
+      ${{ !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'schedule' && needs.monthly.outputs.due == 'true') ||
+        (github.event_name == 'pull_request' && (
+          github.event.action == 'labeled' && github.event.label.name == 'macos' ||
+          github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'macos'))))
+      }}
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -90,7 +111,7 @@ jobs:
   # macOS lint/vuln jobs did (GOOS=darwin, CGO_ENABLED=0).
   linux:
     needs: gate
-    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.gate.outputs.run != 'false' }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && github.event.action != 'labeled' && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -164,7 +185,7 @@ jobs:
   # for x86_64-linux-musl and a fully static cgo link through zig cc.
   linux-release:
     needs: gate
-    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.gate.outputs.run != 'false' }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && github.event.action != 'labeled' && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -220,7 +241,15 @@ jobs:
   # Real-tmux integration test. CGO_ENABLED=1 because -race requires cgo; ./backend
   # imports no libghostty, so a plain C toolchain suffices (no native libghostty build).
   integration:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: monthly
+    if: >-
+      ${{ !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'schedule' && needs.monthly.outputs.due == 'true') ||
+        (github.event_name == 'pull_request' && (
+          github.event.action == 'labeled' && github.event.label.name == 'macos' ||
+          github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'macos'))))
+      }}
     runs-on: macos-latest
     timeout-minutes: 10
     env:
@@ -243,7 +272,15 @@ jobs:
   # natively and runs the full -race suite (race requires cgo; orchestrate links the
   # libghostty-vt grid), so grid_cgo.go and data races can't regress unnoticed.
   cgo:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: monthly
+    if: >-
+      ${{ !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'schedule' && needs.monthly.outputs.due == 'true') ||
+        (github.event_name == 'pull_request' && (
+          github.event.action == 'labeled' && github.event.label.name == 'macos' ||
+          github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'macos'))))
+      }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
