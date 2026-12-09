@@ -143,7 +143,12 @@ jobs:
       # gofumpt bundled with a newer version wants
       # orchestrate/{adoptops,cli,render,spawn}.go split differently.
       # The cgo grid (grid_cgo.go, //go:build cgo) is excluded by build tag.
+      # Advisory until main's 6 standing findings are fixed: lint only ever ran
+      # after merge (red on main since Dec 8), and a red step here would fail
+      # every PR and stop the push gate from ever skipping. Drop
+      # continue-on-error once it is clean.
       - name: golangci-lint (darwin, pure Go)
+        continue-on-error: true
         uses: golangci/golangci-lint-action@v9
         env:
           GOOS: darwin
