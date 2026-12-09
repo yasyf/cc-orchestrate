@@ -1,8 +1,20 @@
 name: Release cache
 
+# The warm key is per commit, so warming on every push rebuilt every release
+# target on macOS each time. A release restores the newest warm cache by prefix
+# and rebuilds only what changed since, so warm when the dependency or release
+# inputs change, plus weekly to keep the cache from expiring.
 on:
   push:
     branches: [main]
+    paths:
+      - go.mod
+      - go.sum
+      - .goreleaser.yaml
+      - scripts/build-libghostty.sh
+      - .github/workflows/release-cache.yml
+  schedule:
+    - cron: "41 9 * * 1"
   workflow_dispatch:
 
 permissions:
