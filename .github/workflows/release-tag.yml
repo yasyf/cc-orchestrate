@@ -23,24 +23,48 @@ permissions:
   actions: write
   contents: write
 
+concurrency:
+  group: "plugin-release-tag-${{ github.repository }}"
+  cancel-in-progress: false
+
 jobs:
   release:
-    uses: yasyf/cc-skills/.github/workflows/plugin-release-tag.yml@ac3b5247ebecdffb0fe38ecd999d65420055d580
-    with:
-      release-workflow: release.yml
-      script-ref: 97845c70d39bb30d4bd77ce80f02b8a4623a7862
-      batched: true
-      paths: |
-        backend
-        ccnotes
-        orchestrate
-        ptyhost
-        worktree
-        main.go
-        go.mod
-        go.sum
-        .goreleaser.yaml
-        scripts/build-libghostty.sh
-        plugins/cc-orchestrate/.claude-plugin/plugin.json
-        :(exclude,glob)**/*_test.go
-        :(exclude,glob)**/testdata/**
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    env:
+      UV_PYTHON: "3.14"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@v7
+        with:
+          repository: yasyf/cc-skills
+          ref: 97845c70d39bb30d4bd77ce80f02b8a4623a7862
+          path: .autobump-src
+          sparse-checkout: .github/scripts
+
+      - uses: astral-sh/setup-uv@v8.2.0
+
+      - name: Tag and release the pushed head
+        env:
+          RELEASE_WORKFLOW: release.yml
+          RELEASE_DRY_RUN: "false"
+          RELEASE_PATHS: |
+            backend
+            ccnotes
+            orchestrate
+            ptyhost
+            worktree
+            main.go
+            go.mod
+            go.sum
+            .goreleaser.yaml
+            scripts/build-libghostty.sh
+            plugins/cc-orchestrate/.claude-plugin/plugin.json
+            :(exclude,glob)**/*_test.go
+            :(exclude,glob)**/testdata/**
+          GH_TOKEN: ${{ github.token }}
+        run: uv run .autobump-src/.github/scripts/release_tag.py
