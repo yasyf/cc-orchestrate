@@ -1,8 +1,23 @@
 name: Release tag
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - "backend/**"
+      - "ccnotes/**"
+      - "orchestrate/**"
+      - "ptyhost/**"
+      - "worktree/**"
+      - "main.go"
+      - "go.mod"
+      - "go.sum"
+      - ".goreleaser.yaml"
+      - "scripts/build-libghostty.sh"
+      - "plugins/cc-orchestrate/.claude-plugin/plugin.json"
+      - "!**/*_test.go"
+      - "!**/testdata/**"
 
 permissions:
   actions: write
@@ -10,10 +25,11 @@ permissions:
 
 jobs:
   release:
-    uses: yasyf/cc-skills/.github/workflows/plugin-release-tag.yml@97845c70d39bb30d4bd77ce80f02b8a4623a7862
+    uses: yasyf/cc-skills/.github/workflows/plugin-release-tag.yml@ac3b5247ebecdffb0fe38ecd999d65420055d580
     with:
       release-workflow: release.yml
       script-ref: 97845c70d39bb30d4bd77ce80f02b8a4623a7862
+      batched: true
       paths: |
         backend
         ccnotes
