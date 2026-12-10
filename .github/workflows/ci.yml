@@ -28,9 +28,9 @@ env:
   GOTOOLCHAIN: auto
 
 jobs:
-  # On a push to main, decide whether the pushed commit was already graded: a
-  # merged PR whose head has the same tree and whose PR CI run succeeded. Any
-  # lookup that fails falls through to running the suite.
+  # On a push to main, decide whether the pushed commit needs grading: skip when a
+  # merged PR with the same tree passed CI or when only docs/guide files changed.
+  # Any lookup that fails falls through to running the suite.
   gate:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -43,6 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
           run=true
           if tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)" &&
@@ -57,6 +58,19 @@ jobs:
                 break
               fi
             done
+          fi
+          if [ "$run" = true ] && [ -n "${BEFORE//0/}" ] &&
+            files="$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq 'if (.files | length) >= 300 then error("too many files") else .files[] | .filename, (.previous_filename // empty) end')" &&
+            [ -n "$files" ]; then
+            run=false
+            while IFS= read -r file; do
+              case "$file" in
+                AGENTS.md | CLAUDE.md | README.md | */AGENTS.md | */CLAUDE.md | .claude/* | docs/* | great-docs.yml | \
+                  .github/workflows/guides.yml | .github/workflows/docs.yml) ;;
+                *) run=true; echo "$file changed; running the suite"; break ;;
+              esac
+            done <<<"$files"
+            [ "$run" = true ] || echo "$BEFORE..$SHA changes only docs and guide files; skipping the rerun"
           fi
           [ "$run" = false ] || echo "$SHA has no passing PR run at its tree; running the suite"
           echo "run=$run" >> "$GITHUB_OUTPUT"
