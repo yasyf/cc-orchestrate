@@ -195,22 +195,15 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@latest
           GOOS=darwin "$(go env GOPATH)/bin/govulncheck" ./...
 
-  # The linux release binary exactly as .goreleaser.yaml builds it: libghostty-vt
-  # for x86_64-linux-musl and a fully static cgo link through zig cc.
-  linux-release:
-    needs: gate
-    if: ${{ !cancelled() && github.event_name != 'schedule' && github.event.action != 'labeled' && needs.gate.outputs.run != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v6
+      - name: Cache libghostty-vt
+        id: libghostty-cache
+        uses: actions/cache@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          path: .libghostty/ghostty-linux-amd64
+          key: libghostty-vt-linux-amd64-${{ hashFiles('go.sum', 'scripts/build-libghostty.sh') }}
 
       - name: Install cmake
+        if: steps.libghostty-cache.outputs.cache-hit != 'true'
         run: sudo apt-get update && sudo apt-get install -y cmake
 
       - name: Install Zig 0.15.2
@@ -219,15 +212,18 @@ jobs:
           version: 0.15.2
 
       - name: Download Go modules
+        if: steps.libghostty-cache.outputs.cache-hit != 'true'
         run: go mod download
 
       - name: Build native libghostty-vt
-        run: echo "PKG_CONFIG_PATH=$(scripts/build-libghostty.sh linux-amd64 x86_64-linux-musl)" >> "$GITHUB_ENV"
+        if: steps.libghostty-cache.outputs.cache-hit != 'true'
+        run: scripts/build-libghostty.sh linux-amd64 x86_64-linux-musl
 
       - name: go build (static musl)
         env:
           CGO_ENABLED: "1"
           CGO_LDFLAGS_ALLOW: '.*\.a$'
+          PKG_CONFIG_PATH: ${{ github.workspace }}/.libghostty/ghostty-linux-amd64/share/pkgconfig
           CC: zig cc -target x86_64-linux-musl
           CXX: zig c++ -target x86_64-linux-musl
         run: go build -ldflags "-X github.com/yasyf/cc-orchestrate/orchestrate.Version=0.0.0-ci" -o cc-orchestrate .
