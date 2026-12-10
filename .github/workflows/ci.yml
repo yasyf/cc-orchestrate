@@ -2,7 +2,8 @@ name: CI
 
 # Every PR runs the Linux suite, the darwin vet/build, lint and govulncheck on
 # Ubuntu. A push to main reruns them only when no PR at the same tree passed CI
-# first (a direct push), so each merge is graded once. The macOS legs (pure-Go
+# first (a direct push) and the push changes more than docs and guide files, so
+# each merge is graded once. The macOS legs (pure-Go
 # suite, tmux integration, cgo -race) run on demand (Run workflow, or a `macos`
 # label on a PR) and once a month, on the first Monday.
 on:
@@ -28,12 +29,12 @@ env:
   GOTOOLCHAIN: auto
 
 jobs:
-  # On a push to main, decide whether the pushed commit was already graded: a
-  # merged PR whose head has the same tree and whose PR CI run succeeded. Any
-  # lookup that fails falls through to running the suite.
+  # On a push to main, decide whether the pushed commit needs grading: skip when a
+  # merged PR with the same tree passed CI or when only docs/guide files changed.
+  # Any lookup that fails falls through to running the suite.
   gate:
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 3
     outputs:
       run: ${{ steps.check.outputs.run }}
@@ -43,6 +44,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
           run=true
           if tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)" &&
@@ -58,13 +60,26 @@ jobs:
               fi
             done
           fi
+          if [ "$run" = true ] && [ -n "${BEFORE//0/}" ] &&
+            files="$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq 'if (.files | length) >= 300 then error("too many files") else .files[] | .filename, (.previous_filename // empty) end')" &&
+            [ -n "$files" ]; then
+            run=false
+            while IFS= read -r file; do
+              case "$file" in
+                AGENTS.md | CLAUDE.md | README.md | */AGENTS.md | */CLAUDE.md | .claude/* | docs/* | great-docs.yml | \
+                  .github/workflows/guides.yml | .github/workflows/docs.yml) ;;
+                *) run=true; echo "$file changed; running the suite"; break ;;
+              esac
+            done <<<"$files"
+            [ "$run" = true ] || echo "$BEFORE..$SHA changes only docs and guide files; skipping the rerun"
+          fi
           [ "$run" = false ] || echo "$SHA has no passing PR run at its tree; running the suite"
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
   # The Monday cron fires weekly; only the first Monday of the month goes on.
   monthly:
     if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 2
     outputs:
       due: ${{ steps.day.outputs.due }}
@@ -108,7 +123,8 @@ jobs:
   # The pure-Go suite on linux, where the daemon runs under daemonkit's foreground
   # supervisor and same-user trust instead of a signed LaunchAgent. It also vets
   # and builds the darwin target, and lints and vulnchecks it exactly as the old
-  # macOS lint/vuln jobs did (GOOS=darwin, CGO_ENABLED=0).
+  # macOS lint/vuln jobs did (GOOS=darwin, CGO_ENABLED=0), then builds and
+  # smokes the static musl release binary exactly as .goreleaser.yaml does.
   linux:
     needs: gate
     if: ${{ !cancelled() && github.event_name != 'schedule' && github.event.action != 'labeled' && needs.gate.outputs.run != 'false' }}
@@ -181,22 +197,15 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@latest
           GOOS=darwin "$(go env GOPATH)/bin/govulncheck" ./...
 
-  # The linux release binary exactly as .goreleaser.yaml builds it: libghostty-vt
-  # for x86_64-linux-musl and a fully static cgo link through zig cc.
-  linux-release:
-    needs: gate
-    if: ${{ !cancelled() && github.event_name != 'schedule' && github.event.action != 'labeled' && needs.gate.outputs.run != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v6
+      - name: Cache libghostty-vt
+        id: libghostty-cache
+        uses: actions/cache@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          path: .libghostty/ghostty-linux-amd64
+          key: libghostty-vt-linux-amd64-${{ hashFiles('go.sum', 'scripts/build-libghostty.sh') }}
 
       - name: Install cmake
+        if: steps.libghostty-cache.outputs.cache-hit != 'true'
         run: sudo apt-get update && sudo apt-get install -y cmake
 
       - name: Install Zig 0.15.2
@@ -205,15 +214,18 @@ jobs:
           version: 0.15.2
 
       - name: Download Go modules
+        if: steps.libghostty-cache.outputs.cache-hit != 'true'
         run: go mod download
 
       - name: Build native libghostty-vt
-        run: echo "PKG_CONFIG_PATH=$(scripts/build-libghostty.sh linux-amd64 x86_64-linux-musl)" >> "$GITHUB_ENV"
+        if: steps.libghostty-cache.outputs.cache-hit != 'true'
+        run: scripts/build-libghostty.sh linux-amd64 x86_64-linux-musl
 
       - name: go build (static musl)
         env:
           CGO_ENABLED: "1"
           CGO_LDFLAGS_ALLOW: '.*\.a$'
+          PKG_CONFIG_PATH: ${{ github.workspace }}/.libghostty/ghostty-linux-amd64/share/pkgconfig
           CC: zig cc -target x86_64-linux-musl
           CXX: zig c++ -target x86_64-linux-musl
         run: go build -ldflags "-X github.com/yasyf/cc-orchestrate/orchestrate.Version=0.0.0-ci" -o cc-orchestrate .
