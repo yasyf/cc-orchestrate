@@ -2,7 +2,8 @@ name: CI
 
 # Every PR runs the Linux suite, the darwin vet/build, lint and govulncheck on
 # Ubuntu. A push to main reruns them only when no PR at the same tree passed CI
-# first (a direct push), so each merge is graded once. The macOS legs (pure-Go
+# first (a direct push) and the push changes more than docs and guide files, so
+# each merge is graded once. The macOS legs (pure-Go
 # suite, tmux integration, cgo -race) run on demand (Run workflow, or a `macos`
 # label on a PR) and once a month, on the first Monday.
 on:
@@ -122,7 +123,8 @@ jobs:
   # The pure-Go suite on linux, where the daemon runs under daemonkit's foreground
   # supervisor and same-user trust instead of a signed LaunchAgent. It also vets
   # and builds the darwin target, and lints and vulnchecks it exactly as the old
-  # macOS lint/vuln jobs did (GOOS=darwin, CGO_ENABLED=0).
+  # macOS lint/vuln jobs did (GOOS=darwin, CGO_ENABLED=0), then builds and
+  # smokes the static musl release binary exactly as .goreleaser.yaml does.
   linux:
     needs: gate
     if: ${{ !cancelled() && github.event_name != 'schedule' && github.event.action != 'labeled' && needs.gate.outputs.run != 'false' }}
