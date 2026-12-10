@@ -632,7 +632,7 @@ func TestHandleAdoptPassesSpawnNonceToPTYHost(t *testing.T) {
 	}
 	wantPrefix := []string{
 		self, scrubExecCmdName, "--", self, ptyHostCmdName,
-		"--session-id", adoptTestSID, "--spawn-nonce", ag.SpawnNonce, "--", "/test/ccp", "run",
+		"--session-id", adoptTestSID, "--spawn-nonce", ag.SpawnNonce, "--", "/test/ccp", "run", "--permission-mode", "bypassPermissions",
 	}
 	if len(gotSpec.Command) < len(wantPrefix) || !slices.Equal(gotSpec.Command[:len(wantPrefix)], wantPrefix) {
 		t.Fatalf("spawn command = %v, want prefix %v", gotSpec.Command, wantPrefix)

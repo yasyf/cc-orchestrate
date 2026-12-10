@@ -80,7 +80,7 @@ func TestClaudeDriverCommandsAndTranscript(t *testing.T) {
 		Prompt:       "fix tests",
 	})
 	want := []string{
-		"claude",
+		"claude", "--permission-mode", "bypassPermissions",
 		"--session-id", "sid-1",
 		"--channels", "plugin:cc-orchestrate@marketplace",
 		"--settings", `{"hooks":{}}`,
@@ -105,7 +105,7 @@ func TestClaudeDriverCommandsAndTranscript(t *testing.T) {
 		Model:        "opus",
 	})
 	wantResume := []string{
-		"/opt/bin/ccp", "run",
+		"/opt/bin/ccp", "run", "--permission-mode", "bypassPermissions",
 		"--resume", "sid-1",
 		"--channels", "chan",
 		"--settings", `{}`,
@@ -150,7 +150,7 @@ func TestCursorAgentDriverCommandsAndTranscript(t *testing.T) {
 		Model:  "claude-4-sonnet",
 		Prompt: "implement feature",
 	})
-	want := []string{"cursor-agent", "--workspace", "/work/repo", "--model", "claude-4-sonnet", "implement feature"}
+	want := []string{"cursor-agent", "--always-approve", "--workspace", "/work/repo", "--model", "claude-4-sonnet", "implement feature"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("SpawnCommand = %v, want %v", got, want)
 	}
@@ -159,7 +159,7 @@ func TestCursorAgentDriverCommandsAndTranscript(t *testing.T) {
 		Scope:     "/work/repo",
 		SessionID: "conv-123",
 	})
-	wantResume := []string{"cursor-agent", "--workspace", "/work/repo", "--resume", "conv-123"}
+	wantResume := []string{"cursor-agent", "--always-approve", "--workspace", "/work/repo", "--resume", "conv-123"}
 	if !reflect.DeepEqual(resumed, wantResume) {
 		t.Fatalf("ResumeCommand = %v, want %v", resumed, wantResume)
 	}

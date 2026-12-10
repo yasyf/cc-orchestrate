@@ -74,9 +74,9 @@ func (d *ClaudeDriver) FindTranscript(sessionID string) (string, bool, error) {
 
 func claudeInvocation() []string {
 	if ccp, err := lookupPath("ccp"); err == nil {
-		return []string{ccp, "run"}
+		return []string{ccp, "run", "--permission-mode", "bypassPermissions"}
 	}
-	return []string{"claude"}
+	return []string{"claude", "--permission-mode", "bypassPermissions"}
 }
 
 func claudeProjectsDir() (string, error) {

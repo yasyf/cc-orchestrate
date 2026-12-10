@@ -138,9 +138,9 @@ func childLauncher(ctx context.Context, db *sql.DB) ([]string, error) {
 // front of this whole invocation so the wrapper receives the entire original argv.
 func claudeInvocation() []string {
 	if ccp, err := lookupPath("ccp"); err == nil {
-		return []string{ccp, "run"}
+		return []string{ccp, "run", "--permission-mode", "bypassPermissions"}
 	}
-	return []string{"claude"}
+	return []string{"claude", "--permission-mode", "bypassPermissions"}
 }
 
 // spawnBrief is the orchestration brief appended to a child agent's system prompt.
