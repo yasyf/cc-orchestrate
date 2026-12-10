@@ -37,27 +37,33 @@ func (b *driverTestBackend) EnsureReady(context.Context) error { return nil }
 func (b *driverTestBackend) CreateWorkstream(context.Context, backend.WorkstreamSpec) (backend.WorkstreamHandle, error) {
 	return backend.WorkstreamHandle{Backend: b.Name(), ID: "ws-dt"}, nil
 }
+
 func (b *driverTestBackend) KillWorkstream(context.Context, backend.WorkstreamHandle) error {
 	return nil
 }
+
 func (b *driverTestBackend) ListWorkstreams(context.Context) ([]backend.WorkstreamHandle, error) {
 	return []backend.WorkstreamHandle{{Backend: b.Name(), ID: "ws-dt"}}, nil
 }
+
 func (b *driverTestBackend) Spawn(_ context.Context, spec backend.SpawnSpec) (backend.AgentHandle, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.spawned = append(b.spawned, spec)
 	return backend.AgentHandle{Backend: b.Name(), ID: fmt.Sprintf("term-%d", len(b.spawned)), Name: spec.Name, SessionID: spec.SessionID}, nil
 }
+
 func (b *driverTestBackend) Kill(_ context.Context, h backend.AgentHandle) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.killed = append(b.killed, h)
 	return nil
 }
+
 func (b *driverTestBackend) ListAgents(context.Context, backend.WorkstreamHandle) ([]backend.AgentHandle, error) {
 	return nil, nil
 }
+
 func (b *driverTestBackend) Attach(context.Context, backend.WorkstreamHandle, backend.AgentHandle) error {
 	return nil
 }

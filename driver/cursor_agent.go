@@ -34,7 +34,7 @@ func (d *CursorAgentDriver) Available() bool {
 
 // SpawnCommand builds the cursor-agent launch argv.
 func (d *CursorAgentDriver) SpawnCommand(spec SpawnSpec) []string {
-	argv := []string{d.binary()}
+	argv := []string{d.binary(), "--always-approve"}
 	if spec.Scope != "" {
 		argv = append(argv, "--workspace", spec.Scope)
 	}
@@ -49,7 +49,7 @@ func (d *CursorAgentDriver) SpawnCommand(spec SpawnSpec) []string {
 
 // ResumeCommand builds the cursor-agent session-resume argv.
 func (d *CursorAgentDriver) ResumeCommand(spec ResumeSpec) []string {
-	argv := []string{d.binary()}
+	argv := []string{d.binary(), "--always-approve"}
 	if spec.Scope != "" {
 		argv = append(argv, "--workspace", spec.Scope)
 	}

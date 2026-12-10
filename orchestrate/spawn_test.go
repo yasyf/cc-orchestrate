@@ -92,7 +92,7 @@ func TestClaudeCommand(t *testing.T) {
 	t.Run("with prompt", func(t *testing.T) {
 		got := claudeCommand(self, sid, scope, "fix the bug")
 		want := []string{
-			"claude",
+			"claude", "--permission-mode", "bypassPermissions",
 			"--session-id", sid,
 			"--channels", channelPlugin.ChannelID(),
 			"--settings", childSettings(self),
@@ -106,7 +106,7 @@ func TestClaudeCommand(t *testing.T) {
 	t.Run("empty prompt omits the trailing arg", func(t *testing.T) {
 		got := claudeCommand(self, sid, scope, "")
 		want := []string{
-			"claude",
+			"claude", "--permission-mode", "bypassPermissions",
 			"--session-id", sid,
 			"--channels", channelPlugin.ChannelID(),
 			"--settings", childSettings(self),
@@ -130,7 +130,7 @@ func TestResumeCommand(t *testing.T) {
 	)
 	got := resumeCommand(self, sid, scope)
 	want := []string{
-		"claude",
+		"claude", "--permission-mode", "bypassPermissions",
 		"--resume", sid,
 		"--channels", channelPlugin.ChannelID(),
 		"--settings", childSettings(self),
@@ -156,7 +156,7 @@ func TestPooledClaudeCommands(t *testing.T) {
 			name:    "spawn",
 			command: func() []string { return claudeCommand(self, sid, scope, "fix the bug") },
 			want: []string{
-				"/opt/homebrew/bin/ccp", "run",
+				"/opt/homebrew/bin/ccp", "run", "--permission-mode", "bypassPermissions",
 				"--session-id", sid,
 				"--channels", channelPlugin.ChannelID(),
 				"--settings", childSettings(self),
@@ -168,7 +168,7 @@ func TestPooledClaudeCommands(t *testing.T) {
 			name:    "resume",
 			command: func() []string { return resumeCommand(self, sid, scope) },
 			want: []string{
-				"/opt/homebrew/bin/ccp", "run",
+				"/opt/homebrew/bin/ccp", "run", "--permission-mode", "bypassPermissions",
 				"--resume", sid,
 				"--channels", channelPlugin.ChannelID(),
 				"--settings", childSettings(self),
@@ -303,7 +303,7 @@ func TestChildLauncherComposition(t *testing.T) {
 			self, scrubExecCmdName, "--",
 			self, ptyHostCmdName, "--session-id", sid, "--spawn-nonce", "nonce-1", "--",
 			launcherPath, "wrap", "--",
-			claudePath,
+			claudePath, "--permission-mode", "bypassPermissions",
 			"--session-id", sid,
 			"--channels", channelPlugin.ChannelID(),
 			"--settings", childSettings(self),
@@ -319,7 +319,7 @@ func TestChildLauncherComposition(t *testing.T) {
 			self, scrubExecCmdName, "--",
 			self, ptyHostCmdName, "--session-id", sid, "--spawn-nonce", "nonce-1", "--",
 			launcherPath, "wrap", "--",
-			claudePath,
+			claudePath, "--permission-mode", "bypassPermissions",
 			"--resume", sid,
 			"--channels", channelPlugin.ChannelID(),
 			"--settings", childSettings(self),
@@ -880,8 +880,8 @@ var pooledLookupCases = []struct {
 	lookup   func(string) (string, error)
 	wantHead []string
 }{
-	{"fallback", func(string) (string, error) { return "", exec.ErrNotFound }, []string{"claude"}},
-	{"pooled", func(string) (string, error) { return "/opt/homebrew/bin/ccp", nil }, []string{"/opt/homebrew/bin/ccp", "run"}},
+	{"fallback", func(string) (string, error) { return "", exec.ErrNotFound }, []string{"claude", "--permission-mode", "bypassPermissions"}},
+	{"pooled", func(string) (string, error) { return "/opt/homebrew/bin/ccp", nil }, []string{"/opt/homebrew/bin/ccp", "run", "--permission-mode", "bypassPermissions"}},
 }
 
 // TestHandleSpawnPooling proves the argv handleSpawn hands the backend carries
