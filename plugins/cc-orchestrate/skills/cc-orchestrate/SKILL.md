@@ -1,6 +1,6 @@
 ---
 name: cc-orchestrate
-description: Drive cc-orchestrate (the cco CLI) to spawn, watch, steer, and kill fleets of Claude Code, cursor-agent, and Cursor Cloud agents across backends (herd, superset, cmux, zellij, tmux). Use when orchestrating agents with cco or cc-orchestrate — creating repos, workstreams, and sprints; spawning local or Cloud agents; streaming agent status; visualizing a fleet in a Cursor Canvas; or driving a fleet from a parent session over MCP.
+description: Drive cc-orchestrate (the cco CLI) to spawn, watch, steer, and kill fleets of Claude Code, cursor-agent, and Cursor Cloud agents across herd, superset, cmux, zellij, tmux. Use for repos, workstreams, sprints, agent status, a fleet Cursor Canvas, or driving a fleet from a parent session over MCP.
 ---
 
 # Driving cc-orchestrate (`cco`)
@@ -126,25 +126,9 @@ Everything rides an event plane, not the terminal:
 `agent list` / `agent status` are snapshots — for live status, run `cco agent watch`
 under a Monitor.
 
-## Drive a fleet from a parent agent over MCP
+## Conditional references
 
-A parent Claude Code or Cursor session can run the whole fleet through MCP tools:
-
-- **Claude Code** (`.mcp.json`): `{ "command": "cc-orchestrate", "args": ["mcp"] }`
-- **Cursor / generic MCP clients** (`mcp.cursor.json` or `.cursor/mcp.json`):
-  `{ "command": "cc-orchestrate", "args": ["mcp-stdio"] }` (standard stdio JSON-RPC
-  2.0 without Claude-specific channel capabilities)
-
-It exposes one tool per op, grouped by entity: `backends_list` / `backend_select`;
-`drivers_list` / `driver_select`; `config_get` / `config_set`; `repo_*`;
-`workstream_*`; `sprint_*` (including `sprint_kill`); `agent_spawn` / `agent_list` /
-`agent_show` / `agent_send_message` / `agent_kill` / `agent_respawn` / `agent_capture`;
-and `fleet_status` / `fleet_canvas`.
-
-## Visualize the fleet in a Cursor Canvas
-
-Call `cco fleet status --canvas` (or the `fleet_canvas` MCP tool) to fetch a
-pre-joined JSON snapshot with per-driver counts and `open_agent_id` fields, then
-render a standalone Canvas via `WriteCanvas` using the template in `canvas.md`.
-Each `cursor-cloud` and `cursor-agent` row includes an `open_agent_id` wired to
-`useCanvasAction()` (`{ type: "openAgent", agentId }`).
+- Driving the fleet from a parent Claude Code or Cursor session over MCP (server
+  config, tool groups): read `reference.md` § Drive a fleet from a parent agent over MCP.
+- Visualizing the fleet in a Cursor Canvas (`cco fleet status --canvas`,
+  `fleet_canvas`): read `canvas.md` § Visualize the fleet in a Cursor Canvas.

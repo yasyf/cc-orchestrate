@@ -142,3 +142,18 @@ The MCP surface is request/response only — `agent_list`, `agent_show`, and
 watch` or `cco fleet watch` under a Monitor alongside the MCP session, or
 consume the HTTP event stream (`docs/xrpc.md` in the repo). The `show` verbs on
 repo/workstream/sprint and `config list`/`unset` are CLI- and HTTP-only.
+
+## Drive a fleet from a parent agent over MCP
+
+A parent Claude Code or Cursor session can run the whole fleet through MCP tools:
+
+- **Claude Code** (`.mcp.json`): `{ "command": "cc-orchestrate", "args": ["mcp"] }`
+- **Cursor / generic MCP clients** (`mcp.cursor.json` or `.cursor/mcp.json`):
+  `{ "command": "cc-orchestrate", "args": ["mcp-stdio"] }` (standard stdio JSON-RPC
+  2.0 without Claude-specific channel capabilities)
+
+It exposes one tool per op, grouped by entity: `backends_list` / `backend_select`;
+`drivers_list` / `driver_select`; `config_get` / `config_set`; `repo_*`;
+`workstream_*`; `sprint_*` (including `sprint_kill`); `agent_spawn` / `agent_list` /
+`agent_show` / `agent_send_message` / `agent_kill` / `agent_respawn` / `agent_capture`;
+and `fleet_status` / `fleet_canvas`.

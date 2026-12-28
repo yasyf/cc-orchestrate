@@ -144,6 +144,14 @@ jobs:
           descriptor="$(tail -n +2 plugins/cc-orchestrate/bin/cco.binrun | jq -r .version.static)"
           test "$manifest" = "$descriptor" && test "$cursor_manifest" = "$descriptor" \
             || { echo "version drift: claude=$manifest cursor=$cursor_manifest descriptor=$descriptor" >&2; exit 1; }
+      # Claude Code lists every skill description and restores a used SKILL.md whole after compaction.
+      - name: Assert the skill description and entry stay within their byte bounds
+        run: |
+          skill=plugins/cc-orchestrate/skills/cc-orchestrate/SKILL.md
+          description="$(sed -n 's/^description: //p' "$skill" | tr -d '\n' | wc -c)"
+          entry="$(wc -c <"$skill")"
+          test "$description" -le 300 && test "$entry" -le 6172 \
+            || { echo "$skill: description $description/300 bytes, entry $entry/6172 bytes" >&2; exit 1; }
       - name: Assert the cask de-quarantine steps stay behind the Developer ID gate
         run: |
           cask="$(sed -n '/^homebrew_casks:/,$p' .goreleaser.yaml)"
