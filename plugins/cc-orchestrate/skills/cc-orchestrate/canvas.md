@@ -4,6 +4,14 @@ When visualizing a live `cc-orchestrate` fleet in Cursor (IDE or Cloud), fetch t
 pre-joined Canvas snapshot first, then pass the snapshot data inline into a single
 `.canvas.tsx` module via `WriteCanvas`.
 
+## Visualize the fleet in a Cursor Canvas
+
+Call `cco fleet status --canvas` (or the `fleet_canvas` MCP tool) to fetch a
+pre-joined JSON snapshot with per-driver counts and `open_agent_id` fields, then
+render a standalone Canvas via `WriteCanvas` using the template in `canvas.md`.
+Each `cursor-cloud` and `cursor-agent` row includes an `open_agent_id` wired to
+`useCanvasAction()` (`{ type: "openAgent", agentId }`).
+
 ## 1. Fetch the fleet snapshot
 
 Either call the MCP tool `fleet_canvas` (served by `cco mcp-stdio` / `cco mcp`) or run:
