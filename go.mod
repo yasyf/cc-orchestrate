@@ -2,7 +2,7 @@ module github.com/yasyf/cc-orchestrate
 
 go 1.26.5
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/charmbracelet/x/vt v0.0.0-20260615092313-b57e5e6d29bb
@@ -15,7 +15,7 @@ require (
 	github.com/yasyf/daemonkit v0.35.1
 	github.com/yasyf/reposync v0.28.0
 	go.mitchellh.com/libghostty v0.0.0-20260528200934-790a3ff6e9f6
-	golang.org/x/sys v0.48.0
+	golang.org/x/sys v0.50.0
 	modernc.org/sqlite v1.54.0
 )
 
@@ -63,9 +63,9 @@ require (
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	github.com/yasyf/synckit v0.47.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
-	golang.org/x/crypto v0.57.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/mod v0.37.0 // indirect
-	golang.org/x/net v0.60.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/tools v0.47.0 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
