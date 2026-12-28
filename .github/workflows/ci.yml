@@ -252,8 +252,12 @@ jobs:
           status="$(./cc-orchestrate status)"
           grep -q 'daemon: running (0.0.0-ci)' <<<"$status"
           initialize='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
-          reply="$(printf '%s\n' "$initialize" | ./cc-orchestrate channel)"
-          grep -q '"claude/channel"' <<<"$reply"
+          for sub in channel tools mcp mcp-stdio; do
+            reply="$(printf '%s\n' "$initialize" | ./cc-orchestrate "$sub")"
+            [ "$sub" != channel ] || grep -q '"claude/channel"' <<<"$reply"
+            bytes="$(jq -er 'select(.result.serverInfo.name) | (.result.instructions // "") | utf8bytelength' <<<"$reply")"
+            test "$bytes" -le 600 || { echo "cc-orchestrate $sub: instructions $bytes/600 bytes" >&2; exit 1; }
+          done
           ./cc-orchestrate stop
           kill -TERM "$supervisor"
           wait "$supervisor"
