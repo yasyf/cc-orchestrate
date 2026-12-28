@@ -1,6 +1,6 @@
 ---
 name: cc-orchestrate
-description: Drive cc-orchestrate (the cco CLI) to spawn, watch, steer, and kill fleets of Claude Code, cursor-agent, and Cursor Cloud agents across herd, superset, cmux, zellij, tmux. Use for repos, workstreams, sprints, agent status, a fleet Cursor Canvas, or driving a fleet from a parent session over MCP.
+description: Use to spawn, watch, steer, or kill Claude Code, cursor-agent, or Cursor Cloud agents via cc-orchestrate (cco) on herd, superset, cmux, zellij, tmux; for repos, workstreams, sprints, agent status, a fleet Cursor Canvas, or driving a fleet over MCP.
 ---
 
 # Driving cc-orchestrate (`cco`)
